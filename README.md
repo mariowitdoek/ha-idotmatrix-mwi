@@ -179,6 +179,7 @@ Local files have to be in a folder that is listed in
 
 - The display accepts **one** connection. While Home Assistant is connected, the iDotMatrix app cannot connect, and the other way round. Set the idle timeout in the options if you want to use the app now and then.
 - Every new connection makes the display play an animation, which is why the connection is kept open (and checked once a minute, to notice a display that was unplugged). It is opened again with the next command after it was lost. Adding the display opens a single connection that the integration keeps.
+- A connection that is kept open stays on the Bluetooth adapter or proxy it was made through. When the proxy that reaches the display best restarts (f.e. for a firmware update), the connection drops and is made again through another one, maybe in another room, where uploads are slow and fail ("the device did not acknowledge the upload within 5 seconds"). A connected display doesn't advertise, so Home Assistant can't see that the better proxy is back: the integration moves the connection back to it when it returns (after the running upload, with one connection animation).
 - Images and GIFs take a second or two to upload.
 - The state of the entities is assumed. If someone changes the display with the app or the remote, Home Assistant does not notice.
 

@@ -1,6 +1,7 @@
 """Tests of the connection handling of a display."""
 
 from datetime import timedelta
+import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from bleak.exc import BleakError
@@ -128,3 +129,119 @@ async def test_connect_fails_if_the_display_is_not_reachable(hass: HomeAssistant
     with patch("custom_components.idotmatrix.device.bluetooth.async_ble_device_from_address", return_value=None):
         with pytest.raises(BleakError, match="Could not find"):
             await setup.runtime_data._connect(ble_device, MagicMock())
+
+
+def _advertisement(source: str, rssi: int, ble_device) -> MagicMock:
+    service_info = MagicMock()
+    service_info.source = source
+    service_info.rssi = rssi
+    service_info.connectable = True
+    service_info.device = ble_device
+    return service_info
+
+
+async def _connected(device) -> None:
+    await device._on_connected()
+
+
+async def test_a_returning_proxy_that_reached_the_display_best_gets_the_connection(
+    hass: HomeAssistant, setup: MockConfigEntry, client: MagicMock, ble_device
+) -> None:
+    device = setup.runtime_data
+    device.async_advertised(_advertisement("living-room-proxy", -60, ble_device))
+    device.async_advertised(_advertisement("other-room-proxy", -85, ble_device))
+    # the living room proxy restarted, the display connected through the other one meanwhile
+    await _connected(device)
+    client.disconnect.reset_mock()
+    client.connect = AsyncMock()
+
+    with patch(
+        "custom_components.idotmatrix.device.bluetooth.async_process_advertisements", AsyncMock()
+    ) as wait_for_advertisement:
+        device.async_scanner_added("living-room-proxy", connectable=True)
+        await hass.async_block_till_done()
+
+    client.disconnect.assert_awaited_once()
+    assert wait_for_advertisement.await_args.args[1](_advertisement("living-room-proxy", -60, ble_device))
+    assert not wait_for_advertisement.await_args.args[1](_advertisement("other-room-proxy", -85, ble_device))
+    client.connect.assert_awaited_once()
+    # closing the connection on purpose is not a lost link
+    assert device.available
+
+
+async def test_the_connection_is_moved_after_the_running_upload(
+    hass: HomeAssistant, setup: MockConfigEntry, client: MagicMock, ble_device
+) -> None:
+    device = setup.runtime_data
+    device.async_advertised(_advertisement("living-room-proxy", -60, ble_device))
+    await _connected(device)
+    client.disconnect.reset_mock()
+    client.connect = AsyncMock()
+    upload_done = asyncio.Event()
+
+    async def _upload() -> None:
+        await upload_done.wait()
+
+    with patch("custom_components.idotmatrix.device.bluetooth.async_process_advertisements", AsyncMock()):
+        upload = hass.async_create_task(device.upload(_upload()))
+        await asyncio.sleep(0)
+        device.async_scanner_added("living-room-proxy", connectable=True)
+        await asyncio.sleep(0.01)
+        client.disconnect.assert_not_awaited()
+
+        upload_done.set()
+        await upload
+        await hass.async_block_till_done()
+
+    client.disconnect.assert_awaited_once()
+    client.connect.assert_awaited_once()
+
+
+async def test_the_connection_goes_through_any_proxy_if_the_returning_one_does_not_see_the_display(
+    hass: HomeAssistant, setup: MockConfigEntry, client: MagicMock, ble_device
+) -> None:
+    device = setup.runtime_data
+    device.async_advertised(_advertisement("living-room-proxy", -60, ble_device))
+    await _connected(device)
+    client.connect = AsyncMock()
+
+    with patch(
+        "custom_components.idotmatrix.device.bluetooth.async_process_advertisements", AsyncMock(side_effect=TimeoutError)
+    ):
+        device.async_scanner_added("living-room-proxy", connectable=True)
+        await hass.async_block_till_done()
+
+    client.connect.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    ("source", "connectable", "connected"),
+    [
+        ("other-room-proxy", True, True),  # not the one that reached the display best
+        ("living-room-proxy", False, True),  # a passive scanner cannot connect
+        ("living-room-proxy", True, False),  # not connected: the next connection picks the best path anyway
+    ],
+)
+async def test_the_connection_stays_where_it_is(
+    hass: HomeAssistant, setup: MockConfigEntry, client: MagicMock, ble_device, source: str, connectable: bool,
+    connected: bool,
+) -> None:
+    device = setup.runtime_data
+    device.async_advertised(_advertisement("living-room-proxy", -60, ble_device))
+    device.async_advertised(_advertisement("other-room-proxy", -85, ble_device))
+    if connected:
+        await _connected(device)
+    client.disconnect.reset_mock()
+
+    device.async_scanner_added(source, connectable=connectable)
+    await hass.async_block_till_done()
+
+    client.disconnect.assert_not_awaited()
+
+
+async def test_the_best_signal_of_each_proxy_is_kept(hass: HomeAssistant, setup: MockConfigEntry, ble_device) -> None:
+    device = setup.runtime_data
+    device.async_advertised(_advertisement("living-room-proxy", -60, ble_device))
+    device.async_advertised(_advertisement("living-room-proxy", -90, ble_device))
+
+    assert device._best_rssi == {"living-room-proxy": -60}

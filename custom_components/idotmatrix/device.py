@@ -20,12 +20,14 @@ from idotmatrix.util.device_info import DeviceInfo
 
 from homeassistant.components import bluetooth
 from homeassistant.components.bluetooth import BluetoothReachabilityIntent
+from homeassistant.components.bluetooth.match import BluetoothCallbackMatcher
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    BETTER_PATH_ADVERTISEMENT_TIMEOUT,
     CLOCK_STYLES,
     DOMAIN,
     HEARTBEAT_INTERVAL,
@@ -106,6 +108,11 @@ class IDotMatrixDevice:
         # the integration closes the connection itself, which is not a lost link
         self._closing = False
         self._reconnect_task: asyncio.Task | None = None
+        # the best signal strength each Bluetooth adapter or proxy (by source) received the display's advertisements
+        # with, to find the one a connection should go through
+        self._best_rssi: dict[str, int] = {}
+        # moves the connection to an adapter or proxy that came back, see `async_scanner_added`
+        self._better_path_task: asyncio.Task | None = None
         # the task that shows the pictures of a slideshow, as long as there is one
         self.slideshow: asyncio.Task | None = None
 
@@ -182,6 +189,65 @@ class IDotMatrixDevice:
         )
 
     @callback
+    def async_advertised(self, service_info: bluetooth.BluetoothServiceInfoBleak) -> None:
+        """An adapter or proxy received an advertisement of the display, which is not connected then."""
+        if service_info.connectable:
+            self._best_rssi[service_info.source] = max(
+                service_info.rssi, self._best_rssi.get(service_info.source, service_info.rssi)
+            )
+        self.update_ble_device(service_info.device)
+
+    @callback
+    def async_scanner_added(self, source: str, connectable: bool) -> None:
+        """
+        A Bluetooth adapter or proxy was (re)added, f.e. a proxy that restarted. A restarting proxy drops its
+        connections, so a display that is connected now is connected through another one, chosen while the proxy was
+        away (f.e. one in another room, through which uploads are slow and fail). A connected display doesn't
+        advertise, so Home Assistant doesn't notice the better path by itself: if the returning one received the
+        display best before, the connection is moved to it.
+        """
+        if not connectable or not self._connected or not self._best_rssi:
+            return
+        if max(self._best_rssi, key=self._best_rssi.__getitem__) != source:
+            return
+        if self._better_path_task is not None and not self._better_path_task.done():
+            return
+        self._better_path_task = self.hass.async_create_background_task(
+            self._async_move_to(source), f"{DOMAIN} move connection {self.address}"
+        )
+
+    async def _async_move_to(self, source: str) -> None:
+        """
+        Connects again, after the upload that runs now (a closed connection would break it), so that Home Assistant
+        picks the adapter or proxy with the best signal, once `source` sees the display advertising again.
+        """
+        async with self._upload_lock:
+            if not self._connected:
+                # it dropped meanwhile, the next connection picks the best path anyway
+                return
+            _LOGGER.info("Moving the connection to %s to %s, which reaches it better", self.address, source)
+            await self._async_close()
+
+            def _seen_by_source(service_info: bluetooth.BluetoothServiceInfoBleak) -> bool:
+                return service_info.source == source
+
+            try:
+                await bluetooth.async_process_advertisements(
+                    self.hass,
+                    _seen_by_source,
+                    BluetoothCallbackMatcher(address=self.address, connectable=True),
+                    bluetooth.BluetoothScanningMode.PASSIVE,
+                    BETTER_PATH_ADVERTISEMENT_TIMEOUT,
+                )
+            except TimeoutError:
+                _LOGGER.debug("%s did not see %s, connecting through any", source, self.address)
+            try:
+                await self.client.connect()
+            except Exception as ex:  # noqa: BLE001
+                _LOGGER.debug("Could not connect to %s again: %s", self.address, ex)
+                self._lose_link()
+
+    @callback
     def update_ble_device(self, ble_device: BLEDevice) -> None:
         """The scanners found the device again, possibly through another adapter or proxy."""
         self.client.set_ble_device(ble_device)
@@ -215,6 +281,9 @@ class IDotMatrixDevice:
     async def async_disconnect(self) -> None:
         """Closes the connection."""
         self.stop_slideshow()
+        if self._better_path_task is not None:
+            self._better_path_task.cancel()
+            self._better_path_task = None
         self._stop_idle_timer()
         if self._reconnect_task is not None:
             self._reconnect_task.cancel()

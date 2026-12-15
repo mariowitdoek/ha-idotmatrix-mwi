@@ -25,6 +25,10 @@ HEARTBEAT_INTERVAL = 60
 # seconds between attempts to connect again after the connection dropped, doubled after every failed attempt
 RECONNECT_MIN_DELAY = 2
 RECONNECT_MAX_DELAY = 60
+# When a Bluetooth adapter or proxy that reached the display best comes back while the display is connected through
+# another one, the connection is moved to it: after the connection is closed, the display advertises again, and up to
+# this many seconds are waited for the returning one to see it, so that Home Assistant picks it for the new connection.
+BETTER_PATH_ADVERTISEMENT_TIMEOUT = 30
 
 # The pause between two uploads of pictures. The display takes them back to back, but a Bluetooth proxy that is still
 # busy with the previous one lets the display miss the acknowledgement of a chunk (the upload fails after 5 seconds).

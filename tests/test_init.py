@@ -168,3 +168,17 @@ async def test_a_connection_makes_the_display_available(
     await hass.async_block_till_done()
 
     assert hass.states.get(LIGHT).state != STATE_UNAVAILABLE
+
+
+async def test_a_returning_bluetooth_proxy_is_handed_to_the_display(hass: HomeAssistant, setup: MockConfigEntry) -> None:
+    from habluetooth import HaScannerRegistration, HaScannerRegistrationEvent, get_manager
+
+    scanner = MagicMock(source="living-room-proxy", connectable=True)
+    # the callbacks Home Assistant calls when a scanner is added or removed (for all sources)
+    callbacks = get_manager()._scanner_registration_callbacks[None]
+    with patch.object(setup.runtime_data, "async_scanner_added") as scanner_added:
+        for event in (HaScannerRegistrationEvent.ADDED, HaScannerRegistrationEvent.REMOVED):
+            for callback in callbacks.copy():
+                callback(HaScannerRegistration(event, scanner))
+
+    scanner_added.assert_called_once_with("living-room-proxy", True)
