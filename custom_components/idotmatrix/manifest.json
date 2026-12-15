@@ -16,5 +16,5 @@
   "issue_tracker": "https://github.com/markusressel/ha-idotmatrix/issues",
   "loggers": ["idotmatrix"],
   "requirements": ["idotmatrix-api-client==2.1.0"],
-  "version": "2.2.0+lib.2.1.0"
+  "version": "2.2.1+lib.2.1.0"
 }
