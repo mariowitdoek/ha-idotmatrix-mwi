@@ -60,6 +60,13 @@ tests/               pytest-homeassistant-custom-component, the library client i
   unavailable until the display is connected again and has its assumed state; the integration reconnects by itself
   (`_async_reconnect`), because Home Assistant does not call services of unavailable entities. Connections that the
   integration closes itself (the idle timeout, unloading) do not count.
+- **Connection path:** Home Assistant (habluetooth) picks the adapter or proxy of a connection itself, by signal
+  strength, free slots and failures, and ignores the `BLEDevice` that is passed in; there is no public way to pin a
+  connection to one proxy. A connection that is kept open stays on its path, and a connected display doesn't advertise.
+  So when a proxy (re)registers while the display is connected (a restarting proxy drops its connections, so the
+  display is on another one) and that proxy received the display best before (`_best_rssi`, from the advertisements),
+  `async_scanner_added` moves the connection: after the running upload, close, wait for that proxy to see the display,
+  connect. Through a proxy in another room, uploads were too slow for the 5 s acknowledgement of a chunk.
 
 ## Conventions
 

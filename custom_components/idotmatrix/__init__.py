@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 import logging
 
 from bleak.exc import BleakError
+from habluetooth import HaScannerRegistration, HaScannerRegistrationEvent, get_manager
 
 from homeassistant.components import bluetooth
 from homeassistant.components.bluetooth.match import ADDRESS, BluetoothCallbackMatcher
@@ -66,7 +67,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: IDotMatrixConfigEntry) -
         service_info: bluetooth.BluetoothServiceInfoBleak, change: bluetooth.BluetoothChange
     ) -> None:
         """The scanners saw the display again, maybe through another adapter or Bluetooth proxy."""
-        device.update_ble_device(service_info.device)
+        device.async_advertised(service_info)
 
     entry.async_on_unload(
         bluetooth.async_register_callback(
@@ -76,6 +77,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: IDotMatrixConfigEntry) -
             bluetooth.BluetoothScanningMode.PASSIVE,
         )
     )
+
+    @callback
+    def _async_scanner_registration(registration: HaScannerRegistration) -> None:
+        """A Bluetooth adapter or proxy was added or removed, f.e. a proxy restarted."""
+        if registration.event is HaScannerRegistrationEvent.ADDED:
+            device.async_scanner_added(registration.scanner.source, registration.scanner.connectable)
+
+    entry.async_on_unload(get_manager().async_register_scanner_registration_callback(_async_scanner_registration, None))
 
     @callback
     def _async_unavailable(_service_info: bluetooth.BluetoothServiceInfoBleak) -> None:
