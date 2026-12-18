@@ -14,6 +14,6 @@ jobs:
         run: |
           uv venv --python 3.14
           # the uv cache of an earlier run does not know a library release that came out since then
-          uv pip install --refresh-package idotmatrix-api-client -r requirements_test.txt "idotmatrix-api-client==2.1.0"
+          uv pip install --refresh-package idotmatrix-api-client -r requirements_test.txt "idotmatrix-api-client==3.0.0"
       - name: Run the tests
         run: uv run --no-sync python -m pytest -q
