@@ -100,7 +100,7 @@ show_gif:
       advanced: true
       selector:
         number:
-          min: 10
+          min: 20
           max: 5000
           unit_of_measurement: ms
     overlay_text:

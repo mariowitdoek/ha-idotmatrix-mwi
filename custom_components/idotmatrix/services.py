@@ -419,7 +419,7 @@ def async_setup_services() -> None:
                 vol.Optional("resize_mode", default="fit"): vol.In(RESIZE_MODES),
                 vol.Optional("palletize", default=True): cv.boolean,
                 vol.Optional("background_color", default=(0, 0, 0)): RGB,
-                vol.Optional("duration_per_frame"): vol.All(vol.Coerce(int), vol.Range(min=10, max=5000)),
+                vol.Optional("duration_per_frame"): vol.All(vol.Coerce(int), vol.Range(min=20, max=5000)),
                 **OVERLAY_SCHEMA,
             }
         ),
