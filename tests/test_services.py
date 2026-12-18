@@ -259,6 +259,16 @@ async def test_show_gif_from_data(hass: HomeAssistant, setup: MockConfigEntry, c
     assert not Path(seen["path"]).exists()
 
 
+async def test_frame_duration_starts_at_20_ms(hass: HomeAssistant, setup: MockConfigEntry, client: MagicMock) -> None:
+    _, encoded = _encoded("GIF", frames=3)
+
+    # a GIF stores delays in steps of 10 ms, and 10 ms is played as 100 ms, so the library refuses less than 20 ms
+    with pytest.raises(vol.Invalid):
+        await _call(hass, "show_gif", data=encoded, duration_per_frame=19)
+
+    client.gif.upload_gif_file.assert_not_awaited()
+
+
 async def test_data_has_to_be_base64(hass: HomeAssistant, setup: MockConfigEntry, client: MagicMock) -> None:
     with pytest.raises(vol.Invalid, match="base64"):
         await _call(hass, "show_image", data="no base64!")

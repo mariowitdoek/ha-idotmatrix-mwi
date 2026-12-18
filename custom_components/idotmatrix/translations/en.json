@@ -234,7 +234,7 @@
         },
         "duration_per_frame": {
           "name": "Frame duration",
-          "description": "Duration of each frame in milliseconds. Defaults to the one of the GIF."
+          "description": "Duration of each frame in milliseconds, from 20 to 5000. Defaults to the one of the GIF."
         },
         "overlay_text": {
           "name": "Text on top",
