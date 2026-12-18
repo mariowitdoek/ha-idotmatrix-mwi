@@ -187,7 +187,7 @@ Local files have to be in a folder that is listed in
 
 ```sh
 uv venv --python 3.14
-uv pip install -r requirements_test.txt idotmatrix-api-client==2.1.0   # or -e ../idotmatrix-api-client
+uv pip install -r requirements_test.txt idotmatrix-api-client==3.0.0   # or -e ../idotmatrix-api-client
 uv run --no-sync python -m pytest
 ```
 

@@ -15,6 +15,6 @@
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/markusressel/ha-idotmatrix/issues",
   "loggers": ["idotmatrix"],
-  "requirements": ["idotmatrix-api-client==2.1.0"],
-  "version": "2.2.1+lib.2.1.0"
+  "requirements": ["idotmatrix-api-client==3.0.0"],
+  "version": "2.3.0+lib.3.0.0"
 }

@@ -226,7 +226,7 @@
         },
         "palletize": {
           "name": "Reduce colors",
-          "description": "Reduces the colors of the frames. Good for pixel art."
+          "description": "Reduces the colors of the frames and scales them pixel by pixel. Good for pixel art. Turn it off for clips of a video or photos: they are scaled smoothly (the upload can get larger)."
         },
         "background_color": {
           "name": "Background color",
