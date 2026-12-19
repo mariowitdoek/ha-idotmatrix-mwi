@@ -3,7 +3,7 @@ pytest-homeassistant-custom-component>=0.13
 # requirements of the Home Assistant integrations this one depends on (bluetooth, bluetooth_adapters, usb)
 aiousbwatcher==1.1.2
 bluetooth-adapters==2.4.0
-bluetooth-auto-recovery==1.6.4
+bluetooth-auto-recovery==1.7.0
 bluetooth-data-tools==1.29.24
 dbus-fast==5.2.0
 serialx==1.15.1
